@@ -1,0 +1,13 @@
+[package]
+name = "screenshoot"
+version = "0.1.0"
+edition = "2021"
+description = "A desktop screenshot tool for Zorin OS on X11"
+repository = "https://github.com/lemonhub-io/screenshoot"
+
+[dependencies]
+gtk = "0.18.2"
+x11rb = "0.13.2"
+
+[profile.release]
+strip = "debuginfo"

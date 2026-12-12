@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=ScreenShoot
+Name[zh_CN]=ScreenShoot 截图
+Comment=Capture and annotate an area of the desktop
+Comment[zh_CN]=截取并标注桌面图像
+Exec=screenshoot
+Icon=camera-photo
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=screenshot;snip;capture;
+Actions=Fullscreen;Preview;
+
+[Desktop Action Fullscreen]
+Name=Capture full screen
+Name[zh_CN]=截取全屏
+Exec=screenshoot --fullscreen
+
+[Desktop Action Preview]
+Name=Open latest screenshot
+Name[zh_CN]=查看最近截图
+Exec=screenshoot --preview

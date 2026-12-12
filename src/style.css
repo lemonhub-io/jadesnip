@@ -1,0 +1,24 @@
+.capture-bar, .editor-bar {
+  background-color: #17242e;
+  padding: 8px;
+}
+.capture-bar { border-radius: 12px; }
+.capture-hint, .editor label { color: #c1d3d9; }
+.editor { background-color: #101920; }
+.capture-bar button, .editor-bar button {
+  color: #eef8f7;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  box-shadow: none;
+  text-shadow: none;
+  padding: 7px 11px;
+  min-height: 20px;
+}
+.capture-bar button:hover, .editor-bar button:hover {
+  background-color: #2a3d46;
+}
+.capture-bar button.chosen, .editor-bar button:checked {
+  color: #102721;
+  background-color: #80dfc5;
+}
