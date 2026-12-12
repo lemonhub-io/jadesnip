@@ -1,9 +1,9 @@
 [package]
-name = "screenshoot"
-version = "0.1.0"
+name = "jadesnip"
+version = "0.2.0"
 edition = "2021"
 description = "A desktop screenshot tool for Zorin OS on X11"
-repository = "https://github.com/lemonhub-io/screenshoot"
+repository = "https://github.com/lemonhub-io/jadesnip"
 
 [dependencies]
 gtk = "0.18.2"

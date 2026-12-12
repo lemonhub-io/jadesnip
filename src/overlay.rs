@@ -117,7 +117,7 @@ pub fn open(
     let seat = display.default_seat().ok_or("无法读取输入设备")?;
     let bounds = desktop::image_rect(&image);
     let window = gtk::Window::new(gtk::WindowType::Popup);
-    window.set_title("ScreenShoot 选区");
+    window.set_title(&format!("{} 选区", crate::APP_NAME));
     window.set_application(Some(app));
     window.move_(0, 0);
 

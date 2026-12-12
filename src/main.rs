@@ -1,6 +1,7 @@
 mod desktop;
 mod editor;
 mod overlay;
+mod shortcuts;
 
 use gtk::{gdk, gdk_pixbuf::Pixbuf, gio, glib, prelude::*};
 use overlay::Mode;
@@ -13,7 +14,9 @@ use std::{
     time::Duration,
 };
 
-const APP_ID: &str = "io.github.lemonhub_io.screenshoot";
+const APP_ID: &str = "io.github.lemonhub_io.jadesnip";
+const APP_NAME: &str = "JadeSnip";
+const USAGE: &str = "jadesnip [--fullscreen | --preview | --setup-shortcuts | --quit]";
 
 #[derive(Default)]
 struct State {
@@ -33,26 +36,42 @@ fn main() -> glib::ExitCode {
     let args: Vec<_> = std::env::args_os().collect();
     let command = args.get(1).and_then(|arg| arg.to_str());
     if args.len() == 2 && matches!(command, Some("--help" | "-h")) {
-        println!("screenshoot [--fullscreen | --preview | --quit]");
+        println!("{USAGE}");
         return glib::ExitCode::SUCCESS;
     }
     if args.len() > 2
-        || (args.len() == 2 && !matches!(command, Some("--fullscreen" | "--preview" | "--quit")))
+        || (args.len() == 2
+            && !matches!(
+                command,
+                Some("--fullscreen" | "--preview" | "--setup-shortcuts" | "--quit")
+            ))
     {
-        eprintln!("用法 screenshoot [--fullscreen | --preview | --quit]");
+        eprintln!("用法 {USAGE}");
         return glib::ExitCode::from(2);
     }
     if std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland") {
-        eprintln!("请登录 Zorin 的 X11 会话后运行 ScreenShoot");
+        eprintln!("请登录 Zorin 的 X11 会话后运行 {APP_NAME}");
         return glib::ExitCode::FAILURE;
     }
 
     // GDK and EWMH must use the same desktop pixel coordinates.
     std::env::set_var("GDK_SCALE", "1");
+    glib::set_application_name(APP_NAME);
     gdk::set_allowed_backends("x11");
     if gtk::init().is_err() {
         eprintln!("无法连接 X11 桌面");
         return glib::ExitCode::FAILURE;
+    }
+
+    if command == Some("--setup-shortcuts") {
+        return match shortcuts::setup() {
+            Ok(true) => glib::ExitCode::SUCCESS,
+            Ok(false) => glib::ExitCode::FAILURE,
+            Err(error) => {
+                eprintln!("{error}");
+                glib::ExitCode::FAILURE
+            }
+        };
     }
 
     let app = gtk::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_COMMAND_LINE);

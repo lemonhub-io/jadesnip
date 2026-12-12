@@ -399,6 +399,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jadesnip"
+version = "0.2.0"
+dependencies = [
+ "gtk",
+ "x11rb",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -550,14 +558,6 @@ dependencies = [
  "libc",
  "linux-raw-sys",
  "windows-sys",
-]
-
-[[package]]
-name = "screenshoot"
-version = "0.1.0"
-dependencies = [
- "gtk",
- "x11rb",
 ]
 
 [[package]]

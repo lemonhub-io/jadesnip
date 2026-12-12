@@ -90,7 +90,7 @@ pub fn open(
     saved_path: Option<PathBuf>,
 ) -> gtk::ApplicationWindow {
     let window = gtk::ApplicationWindow::new(app);
-    window.set_title("ScreenShoot");
+    window.set_title(crate::APP_NAME);
     window.set_icon_name(Some("camera-photo"));
     window.set_default_size(880, 600);
 
