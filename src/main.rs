@@ -4,7 +4,7 @@ mod overlay;
 mod shortcuts;
 
 use gtk::{gdk, gdk_pixbuf::Pixbuf, gio, glib, prelude::*};
-use overlay::Mode;
+use overlay::{CaptureResult, Mode};
 use std::{
     cell::{Cell, RefCell},
     fs::{self, OpenOptions},
@@ -17,6 +17,7 @@ use std::{
 const APP_ID: &str = "io.github.lemonhub_io.jadesnip";
 const APP_NAME: &str = "JadeSnip";
 const USAGE: &str = "jadesnip [--fullscreen | --preview | --setup-shortcuts | --quit]";
+const SCREENSHOT_NOTICE: &str = "latest-screenshot";
 
 #[derive(Default)]
 struct State {
@@ -100,6 +101,13 @@ fn main() -> glib::ExitCode {
         show_preview(&app, &state);
     }));
     app.add_action(&preview_action);
+
+    let dismiss_action = gio::SimpleAction::new("dismiss-screenshot", None);
+    dismiss_action.connect_activate(glib::clone!(@weak app => move |_, _| {
+        app.withdraw_notification(SCREENSHOT_NOTICE);
+    }));
+    app.add_action(&dismiss_action);
+
     app.connect_command_line(move |app, line| {
         match line.arguments().get(1).and_then(|arg| arg.to_str()) {
             Some("--quit") => {
@@ -138,7 +146,7 @@ fn begin(app: &gtk::Application, state: &Rc<State>, mode: Mode) {
         let _hold = hold;
         let result = desktop::screen().and_then(|image| {
             if mode == Mode::Fullscreen {
-                finish(&app, &state, editor.as_ref(), Some((image, mode)));
+                finish(&app, &state, editor.as_ref(), Ok(Some((image, mode))));
                 return Ok(());
             }
             let (callback_app, state, editor) = (app.clone(), state.clone(), editor.clone());
@@ -147,10 +155,7 @@ fn begin(app: &gtk::Application, state: &Rc<State>, mode: Mode) {
             })
         });
         if let Err(error) = result {
-            finish(&app, &state, editor.as_ref(), None);
-            eprintln!("{error}");
-            let notice = gio::Notification::new(error);
-            app.send_notification(Some("capture-error"), &notice);
+            finish(&app, &state, editor.as_ref(), Err(error));
         }
     });
 }
@@ -159,12 +164,17 @@ fn finish(
     app: &gtk::Application,
     state: &State,
     editor: Option<&gtk::ApplicationWindow>,
-    result: Option<(Pixbuf, Mode)>,
+    result: CaptureResult,
 ) {
     state.capturing.set(false);
-    let Some((image, mode)) = result else {
+    let Ok(Some((image, mode))) = result else {
         if let Some(editor) = editor {
             editor.present();
+        }
+        if let Err(error) = result {
+            eprintln!("{error}");
+            let notice = gio::Notification::new(error);
+            app.send_notification(Some("capture-error"), &notice);
         }
         return;
     };
@@ -196,8 +206,9 @@ fn finish(
     } else {
         "原图自动保存失败"
     }));
-    notice.set_default_action("app.preview");
+    notice.set_default_action("app.dismiss-screenshot");
     notice.add_button("打开预览", "app.preview");
+    notice.add_button("忽略", "app.dismiss-screenshot");
     if let Some(thumbnail) = thumbnail(&image) {
         notice.set_icon(&thumbnail);
     }
@@ -205,7 +216,7 @@ fn finish(
     if editor.is_some() {
         show_preview(app, state);
     } else {
-        app.send_notification(Some("latest-screenshot"), &notice);
+        app.send_notification(Some(SCREENSHOT_NOTICE), &notice);
     }
 }
 
@@ -222,7 +233,7 @@ fn show_preview(app: &gtk::Application, state: &State) -> bool {
         eprintln!("当前会话还没有截图");
         return false;
     };
-    app.withdraw_notification("latest-screenshot");
+    app.withdraw_notification(SCREENSHOT_NOTICE);
     let window = editor::open(app, &shot.image, shot.path.clone());
     state.editor.set(Some(&window));
     window.present();

@@ -1,6 +1,13 @@
 use crate::desktop::{self, Point, Rect, Selection};
-use gtk::{cairo, gdk, gdk_pixbuf::Pixbuf, prelude::*};
-use std::{cell::RefCell, rc::Rc};
+use gtk::{cairo, gdk, gdk_pixbuf::Pixbuf, glib, prelude::*};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+const GRAB_RETRY_INTERVAL: Duration = Duration::from_millis(25);
+const GRAB_TIMEOUT: Duration = Duration::from_millis(1500);
 
 #[derive(Clone, Copy, Default, Eq, PartialEq)]
 pub enum Mode {
@@ -49,7 +56,8 @@ impl SelectionState {
     }
 }
 
-type Finish = Rc<dyn Fn(Option<(Pixbuf, Mode)>)>;
+pub type CaptureResult = Result<Option<(Pixbuf, Mode)>, &'static str>;
+type Finish = Rc<dyn Fn(CaptureResult)>;
 
 fn choose(
     state: &RefCell<SelectionState>,
@@ -59,7 +67,7 @@ fn choose(
     finish: &Finish,
 ) {
     if mode == Mode::Fullscreen {
-        finish(Some((image.clone(), mode)));
+        finish(Ok(Some((image.clone(), mode))));
         return;
     }
     {
@@ -111,7 +119,7 @@ pub fn open(
     app: &gtk::Application,
     image: Pixbuf,
     mode: Mode,
-    callback: impl FnOnce(Option<(Pixbuf, Mode)>) + 'static,
+    callback: impl FnOnce(CaptureResult) + 'static,
 ) -> Result<(), &'static str> {
     let display = gdk::Display::default().ok_or("无法读取显示设备")?;
     let seat = display.default_seat().ok_or("无法读取输入设备")?;
@@ -147,13 +155,17 @@ pub fn open(
         windows: desktop::windows(bounds).unwrap_or_default(),
     }));
 
+    let grabbed = Rc::new(Cell::new(false));
     let callback = RefCell::new(Some(callback));
     let finish: Finish = Rc::new({
         let window = window.downgrade();
         let seat = seat.clone();
+        let grabbed = grabbed.clone();
         move |result| {
             if let Some(callback) = callback.borrow_mut().take() {
-                seat.ungrab();
+                if grabbed.replace(false) {
+                    seat.ungrab();
+                }
                 if let Some(window) = window.upgrade() {
                     window.hide();
                     window.close();
@@ -198,7 +210,7 @@ pub fn open(
     cancel.set_tooltip_text(Some("取消截图 Esc"));
     cancel.connect_clicked({
         let finish = finish.clone();
-        move |_| finish(None)
+        move |_| finish(Ok(None))
     });
     bar.pack_start(&cancel, false, false, 0);
     overlay.add_overlay(&bar);
@@ -277,7 +289,7 @@ pub fn open(
                 result.map(|image| (image, state.mode))
             };
             if result.is_some() {
-                finish(result);
+                finish(Ok(result));
             } else {
                 area.queue_draw();
             }
@@ -287,13 +299,17 @@ pub fn open(
 
     window.connect_key_press_event({
         let finish = finish.clone();
+        let grabbed = grabbed.clone();
         let area = area.downgrade();
         move |_, event| {
             use gdk::keys::constants as key;
+            if !grabbed.get() {
+                return glib::Propagation::Proceed;
+            }
             let mode = match event.keyval() {
                 key::Escape => {
-                    finish(None);
-                    return gtk::glib::Propagation::Stop;
+                    finish(Ok(None));
+                    return glib::Propagation::Stop;
                 }
                 key::_1 => Mode::Rectangle,
                 key::_2 => Mode::Lasso,
@@ -308,23 +324,43 @@ pub fn open(
         }
     });
 
+    overlay.set_sensitive(false);
     window.show_all();
     let Some(gdk_window) = window.window() else {
         window.close();
         return Err("无法显示截图选区");
     };
-    let result = seat.grab(
-        &gdk_window,
-        gdk::SeatCapabilities::ALL,
-        true,
-        None,
-        None,
-        None,
-    );
-    if result != gdk::GrabStatus::Success {
-        window.close();
-        return Err("无法接管鼠标和键盘");
-    }
-    cursor(&area, mode);
+    // A desktop shortcut or mouse press can still own the seat while we map.
+    let deadline = Instant::now() + GRAB_TIMEOUT;
+    glib::timeout_add_local(GRAB_RETRY_INTERVAL, move || {
+        if gdk_window.is_destroyed() {
+            finish(Ok(None));
+            return glib::ControlFlow::Break;
+        }
+        let status = seat.grab(
+            &gdk_window,
+            gdk::SeatCapabilities::ALL,
+            true,
+            None,
+            None,
+            None,
+        );
+        match status {
+            gdk::GrabStatus::Success => {
+                grabbed.set(true);
+                overlay.set_sensitive(true);
+                cursor(&area, mode);
+            }
+            gdk::GrabStatus::AlreadyGrabbed
+            | gdk::GrabStatus::Frozen
+            | gdk::GrabStatus::NotViewable
+                if Instant::now() < deadline =>
+            {
+                return glib::ControlFlow::Continue;
+            }
+            _ => finish(Err("无法接管鼠标和键盘")),
+        }
+        glib::ControlFlow::Break
+    });
     Ok(())
 }
